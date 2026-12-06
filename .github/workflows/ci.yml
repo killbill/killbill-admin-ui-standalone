@@ -34,7 +34,7 @@ jobs:
             database-password: 'root'
             database-port: '3306'
             docker-compose-file: 'docker-compose.ci.mysql.yml'
-          - ruby-version: 'jruby-10.0.8.0'
+          - ruby-version: 'jruby-10.0.8.1'
             database-adapter: 'mysql2'
             database-user: 'root'
             database-password: 'root'
@@ -46,7 +46,7 @@ jobs:
             database-password: 'postgres'
             database-port: '5432'
             docker-compose-file: 'docker-compose.ci.postgresql.yml'
-          - ruby-version: 'jruby-10.0.8.0'
+          - ruby-version: 'jruby-10.0.8.1'
             database-adapter: 'postgresql'
             database-user: 'postgres'
             database-password: 'postgres'
@@ -177,7 +177,7 @@ jobs:
       - name: Configure Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: 'jruby-10.0.8.0'
+          ruby-version: 'jruby-10.0.8.1'
           bundler-cache: false
       - name: Purge Maven dependency cache
         if: inputs.purge-cache
