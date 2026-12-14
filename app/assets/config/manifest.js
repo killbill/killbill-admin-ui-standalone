@@ -1,7 +1,4 @@
-//= link jquery.js
 //= link popper.js
-//= link spin.js
-//= link jquery.spin.js
 //= link jquery-ui.js
 //= link mustache.js
 //= link application.js

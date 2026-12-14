@@ -7,10 +7,9 @@ development: &default
   # caching_sha2_password and legacy mysql_native_password accounts work without
   # requiring every client to alter their DB user. Still fully able to connect to
   # a real MariaDB server (MySQL Connector/J speaks the same wire protocol for
-  # standard SQL/CRUD). Note: must pass :require explicitly - the default :load
-  # method does not actually register the jar with JRuby's classloader.
-  require 'jdbc/mysql'
-  Jdbc::MySQL.load_driver(:require)
+  # standard SQL/CRUD). The driver jar lives in lib/ (WEB-INF/lib in the war), not in
+  # the jdbc-mysql gem (see Gemfile); require it so it is registered with JRuby's classloader.
+  Dir[File.join(Rails.root, 'lib', 'mysql-connector-j-*.jar')].each { |jar| require jar }
 end %>
   adapter: <%= adapter %>
   encoding: <%= java.lang.System.getProperty('kaui.db.encoding', ENV['KAUI_DB_ENCODING'] || 'utf8') %>
@@ -49,8 +48,7 @@ test:
 <% if defined?(JRUBY_VERSION) %>
 <% adapter = java.lang.System.getProperty('kaui.db.adapter', ENV['DB_ADAPTER'] || 'mysql2') %>
 <% if adapter == 'mysql2'
-  require 'jdbc/mysql'
-  Jdbc::MySQL.load_driver(:require)
+  Dir[File.join(Rails.root, 'lib', 'mysql-connector-j-*.jar')].each { |jar| require jar }
 end %>
   adapter: <%= adapter %>
 <% if adapter == 'mariadb' || adapter == 'mysql2' %>
