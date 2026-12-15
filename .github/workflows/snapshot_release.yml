@@ -28,6 +28,9 @@ jobs:
         with:
           ruby-version: 'jruby-10.0.6.0'
           bundler-cache: false
+      - name: Install MinGW-w64
+        # build.sh cross-compiles llhttp-ext.dll so the war also boots on Windows
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64
       - name: Configure Maven settings.xml profiles, repositories and pluginRepositories
         uses: s4u/maven-settings-action@v4.1.0
         with:

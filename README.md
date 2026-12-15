@@ -48,6 +48,8 @@ Build
 
 You need at least jruby-10.0.8.0 and JDK 21+ (required by jruby-rack 2.0+/Tomcat 10+).
 
+`build.sh` also needs MinGW-w64 (`apt-get install gcc-mingw-w64-x86-64`, or `brew install mingw-w64`): it cross-compiles the native library of the `llhttp-ffi` gem for Windows, so the war boots on Windows as well as on the build machine's OS. Set `SKIP_WINDOWS_NATIVE=1` to skip that step (the war will then not boot on Windows).
+
 To create a self-contained war:
 
 ```
