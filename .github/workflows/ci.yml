@@ -67,7 +67,14 @@ jobs:
         uses: ruby/setup-ruby@v1
         with:
           ruby-version: ${{ matrix.ruby-version }}
-          bundler-cache: true
+          # On JRuby, llhttp-ffi (ld-eventsource 2.x <- killbill-kpm-ui) fails to build its
+          # native extension when installed into setup-ruby's cached vendor/bundle
+          # ("cannot load such file -- ffi-compiler/compile_task"); installing into the
+          # Ruby's own gem directory, as build-war does, works.
+          bundler-cache: ${{ !startsWith(matrix.ruby-version, 'jruby') }}
+      - name: Install gems (JRuby)
+        if: startsWith(matrix.ruby-version, 'jruby')
+        run: bundle install --jobs 4
       - name: Start stack
         run: |
           cd docker
