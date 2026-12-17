@@ -82,6 +82,12 @@ if defined?(JRUBY_VERSION)
   gem 'jdbc-sqlite3'
   gem 'jruby-jars', '10.0.8.0'
 
+  # ld-eventsource 2.x (allowed by killbill-kpm-ui 4.0.8) pulls in http -> llhttp-ffi, whose native
+  # library is compiled at install time for the build machine only: the war then fails to boot on
+  # Windows (#147). 1.x is pure Ruby/Java on JRuby. Can go once killbill-kpm-ui pins it again
+  # (killbill/killbill-kpm-ui#46).
+  gem 'ld-eventsource', '~> 1.0.3'
+
   # See https://github.com/killbill/technical-support/issues/209
   gem 'net-imap', '0.5.6'
 
