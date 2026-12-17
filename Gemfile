@@ -60,6 +60,11 @@ gem 'killbill-payment-test-ui'
 gem 'mustache-js-rails', '~> 0.0.7'
 gem 'rails', '~> 7.2.0'
 gem 'sprockets-rails'
+# 5.0 (2026-12-16) moved the key file permission/owner checks into Utils::FileAccess (now
+# configurable with permissions:/owner: per key) and removed the private methods that
+# config/initializers/symmetric_file_permission_override.rb relies on (owned?): the build fails
+# loading the keys. Stay on 4.x until we replace the override with that configuration.
+gem 'symmetric-encryption', '~> 4.6'
 gem 'tzinfo-data'
 
 # Pin below irb 1.17/rdoc 8 to avoid pulling in prism/rbs transitives (console-only, not needed at runtime).
@@ -76,6 +81,12 @@ if defined?(JRUBY_VERSION)
   gem 'jdbc-postgres'
   gem 'jdbc-sqlite3'
   gem 'jruby-jars', '10.0.8.0'
+
+  # ld-eventsource 2.x (allowed by killbill-kpm-ui 4.0.8) pulls in http -> llhttp-ffi, whose native
+  # library is compiled at install time for the build machine only: the war then fails to boot on
+  # Windows (#147). 1.x is pure Ruby/Java on JRuby. Can go once killbill-kpm-ui pins it again
+  # (killbill/killbill-kpm-ui#46).
+  gem 'ld-eventsource', '~> 1.0.3'
 
   # See https://github.com/killbill/technical-support/issues/209
   gem 'net-imap', '0.5.6'
