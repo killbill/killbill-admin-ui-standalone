@@ -60,6 +60,10 @@ gem 'killbill-payment-test-ui'
 gem 'mustache-js-rails', '~> 0.0.7'
 gem 'rails', '~> 7.2.0'
 gem 'sprockets-rails'
+# 5.0 (2026-12-16) drops the key file permission/owner checks and the private methods
+# config/initializers/symmetric_file_permission_override.rb relies on (owned?, read_from_file):
+# the build fails loading the keys. Stay on 4.x until the override is reworked for 5.x.
+gem 'symmetric-encryption', '~> 4.6'
 gem 'tzinfo-data'
 
 # Pin below irb 1.17/rdoc 8 to avoid pulling in prism/rbs transitives (console-only, not needed at runtime).
