@@ -232,3 +232,74 @@ jobs:
       - name: Build war
         run: |
           ./mvnw package
+      - name: Upload war
+        uses: actions/upload-artifact@v7
+        with:
+          name: kaui-war
+          path: killbill-admin-ui-standalone.war
+          if-no-files-found: error
+          retention-days: 3
+
+  windows-smoke-test:
+    # The war is built once on Linux and must boot on any OS. This catches
+    # dependencies whose native library is only compiled for the build machine
+    # (e.g. llhttp-ffi, see #147).
+    needs: build-war
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      TOMCAT_VERSION: 11.0.30
+    steps:
+      - name: Download war
+        uses: actions/download-artifact@v8
+        with:
+          name: kaui-war
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - name: Install Tomcat
+        shell: pwsh
+        run: |
+          $url = "https://archive.apache.org/dist/tomcat/tomcat-11/v$env:TOMCAT_VERSION/bin/apache-tomcat-$env:TOMCAT_VERSION.zip"
+          Invoke-WebRequest $url -OutFile tomcat.zip
+          Invoke-WebRequest "$url.sha512" -OutFile tomcat.zip.sha512
+          $expected = (Get-Content tomcat.zip.sha512 -Raw).Split(' ')[0].Trim()
+          $actual = (Get-FileHash tomcat.zip -Algorithm SHA512).Hash
+          if ($actual -ne $expected) { throw "Tomcat checksum mismatch: $actual" }
+          Expand-Archive tomcat.zip -DestinationPath .
+          $tc = "$PWD\apache-tomcat-$env:TOMCAT_VERSION"
+          Remove-Item -Recurse -Force "$tc\webapps\*"
+          Copy-Item killbill-admin-ui-standalone.war "$tc\webapps\ROOT.war"
+          "CATALINA_HOME=$tc" >> $env:GITHUB_ENV
+      - name: Boot Kaui and check it answers
+        shell: pwsh
+        run: |
+          $env:SECRET_KEY_BASE = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(64))
+          $env:CATALINA_OPTS = '-Xmx1g'
+          Start-Process -FilePath "$env:CATALINA_HOME\bin\catalina.bat" -ArgumentList 'run' -NoNewWindow `
+            -RedirectStandardOutput tomcat.out -RedirectStandardError tomcat.err
+          $logs = { (Get-Content tomcat.out, tomcat.err -Raw -ErrorAction SilentlyContinue) -join "`n" }
+          $deadline = (Get-Date).AddMinutes(10)
+          while (-not ((& $logs) -match 'Server startup in')) {
+            if ((Get-Date) -gt $deadline) { & $logs; throw 'Tomcat did not finish starting within 10 minutes' }
+            Start-Sleep -Seconds 5
+          }
+          $all = & $logs
+          if ($all -match 'An exception happened during JRuby-Rack startup') {
+            $all
+            throw 'Kaui failed to boot (JRuby-Rack startup exception, see above)'
+          }
+          # The Rails app is up when / redirects to the sign-in page (no database is needed for that)
+          $result = curl.exe -s -o NUL -w '%{http_code} %{redirect_url}' --max-time 120 http://localhost:8080/
+          Write-Output "GET / -> $result"
+          if ($result -notmatch '^302 .*/users/sign_in$') {
+            $all
+            throw "Unexpected answer from Kaui: $result"
+          }
+          Write-Output 'Kaui booted on Windows'
+      - name: Tomcat logs
+        if: always()
+        shell: pwsh
+        run: Get-Content tomcat.out, tomcat.err -ErrorAction SilentlyContinue | Select-Object -Last 200
