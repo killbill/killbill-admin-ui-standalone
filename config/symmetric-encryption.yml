@@ -87,6 +87,12 @@ release:
       # Base64 encode encrypted data without newlines
       encoding:     :base64strict
       version:      1
+      # Read the key file whatever its permissions. By default symmetric-encryption 5.x only reads a
+      # key file that is 0600 or 0400, but the war is unpacked with the servlet container's umask
+      # (Tomcat: 0640) and Windows has no Unix modes (#72). The key file still has to be owned by
+      # the user running Kaui. A configuration supplied with KAUI_ENCRYPTION_FILENAME (or
+      # -Dkaui.encryption.filename) needs the same line for the same behavior.
+      permissions:  <%= (0..0o7777).to_a %>
 
 production:
   # Since the key to encrypt and decrypt with must NOT be stored along with the
@@ -133,3 +139,9 @@ production:
       # Base64 encode encrypted data without newlines
       encoding:     :base64strict
       version:      1
+      # Read the key file whatever its permissions. By default symmetric-encryption 5.x only reads a
+      # key file that is 0600 or 0400, but the war is unpacked with the servlet container's umask
+      # (Tomcat: 0640) and Windows has no Unix modes (#72). The key file still has to be owned by
+      # the user running Kaui. A configuration supplied with KAUI_ENCRYPTION_FILENAME (or
+      # -Dkaui.encryption.filename) needs the same line for the same behavior.
+      permissions:  <%= (0..0o7777).to_a %>

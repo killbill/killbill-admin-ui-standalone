@@ -60,6 +60,9 @@ gem 'killbill-payment-test-ui'
 gem 'mustache-js-rails', '~> 0.0.7'
 gem 'rails', '~> 7.2.0'
 gem 'sprockets-rails'
+# config/symmetric-encryption.yml uses the permissions: setting, which 4.x does not know (kaui itself
+# depends on symmetric-encryption without a version constraint).
+gem 'symmetric-encryption', '~> 5.0'
 gem 'tzinfo-data'
 
 # Pin below irb 1.17/rdoc 8 to avoid pulling in prism/rbs transitives (console-only, not needed at runtime).
