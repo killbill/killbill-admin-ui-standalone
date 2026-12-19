@@ -49,6 +49,9 @@ jobs:
         with:
           ruby-version: 'jruby-10.0.8.0'
           bundler-cache: false
+      - name: Install MinGW-w64
+        # build.sh cross-compiles llhttp-ext.dll so the war also boots on Windows
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64
       - name: Pin Maven version
         # This workflow calls "mvn" directly (no ./mvnw wrapper), so pin the version by
         # installing it and putting it ahead of the runner's own Maven on PATH. Otherwise,
