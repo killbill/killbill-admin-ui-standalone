@@ -2,12 +2,12 @@
 
 source 'https://rubygems.org'
 
-gem 'concurrent-ruby', '1.3.6'
+gem 'concurrent-ruby', '1.3.8'
 # csv is a bundled (non-default) gem as of Ruby 3.4; kaui's CSV-export controllers need it explicitly.
 gem 'csv'
 # Lock i18n to 1.14.x for: https://github.com/ruby-i18n/i18n/issues/735
 gem 'i18n', '~> 1.14.0'
-gem 'jquery-rails', '~> 4.5.1'
+gem 'jquery-rails', '~> 4.6'
 
 # json 3.x works with Rails 7.2.4 / ActiveSupport 7.2.4 (nothing passes the removed quirks_mode keyword anymore).
 # Note 3.x rejects duplicate keys by default, e.g. a Hash with both :a and "a" now raises on generate (#136).
@@ -57,7 +57,7 @@ gem 'killbill-payment-test-ui'
 # gem 'killbill-payment-test-ui', :path => '../killbill-payment-test-ui'
 # gem 'killbill-payment-test-ui', github: 'killbill/killbill-payment-test-ui', ref: 'master'
 
-gem 'mustache-js-rails', '~> 0.0.7'
+gem 'mustache-js-rails', '~> 4.1'
 gem 'rails', '~> 7.2.0'
 gem 'sprockets-rails'
 # config/symmetric-encryption.yml uses the permissions: setting, which 4.x does not know (kaui itself
@@ -73,15 +73,17 @@ if defined?(JRUBY_VERSION)
   gem 'bundler', '>= 2.7.2' # avoid the Bundler-version-mismatch prompt across JRuby 10.0.x (bundler 2.7.x) and 10.1.x (bundler 4.0.x)
 
   gem 'activerecord-jdbc-adapter', '~> 72.0', platforms: :jruby
-  # MySQL Connector/J (not jdbc-mariadb, abandoned upstream since 2019 at 2.4.2
-  # with no caching_sha2_password support - see config/database.yml).
-  gem 'jdbc-mysql'
+  # MySQL Connector/J is not a gem dependency: the latest jdbc-mysql gem still bundles Connector/J 9.1.0
+  # (CVE-2025-30706, see #145). The driver jar is shipped in lib/ instead and loaded from config/database.yml.
+  # (Not jdbc-mariadb either: abandoned upstream since 2019 at 2.4.2, no caching_sha2_password support.)
   gem 'jdbc-postgres'
   gem 'jdbc-sqlite3'
   gem 'jruby-jars', '10.0.8.0'
 
-  # See https://github.com/killbill/technical-support/issues/209
-  gem 'net-imap', '0.5.6'
+  # Was pinned to 0.5.6 for https://github.com/killbill/technical-support/issues/209: 0.5.7 used Ractor, which broke
+  # the war on JRuby 9.4. Newer versions only call Ractor behind defined? checks and load fine on JRuby 10;
+  # < 0.5.7 has CVE-2025-43857 (#145).
+  gem 'net-imap', '0.5.15'
 
   gem 'nio4r', '2.7.0', platforms: :jruby
 else
