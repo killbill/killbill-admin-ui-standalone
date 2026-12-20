@@ -1,0 +1,163 @@
+name: windows-smoke-test
+
+# Builds the war on Linux and boots it on Windows Tomcat. The war is built once and must boot on any
+# OS: this catches dependencies whose native library is only compiled for the build machine (e.g.
+# llhttp-ffi, see #147). Gem versions are resolved at build time (there is no Gemfile.lock), so a new
+# gem release can break the war without any commit here: release.yml and snapshot_release.yml run
+# this before publishing anything. It can also be run by hand from the Actions tab.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Git ref to build (default: the selected branch)'
+        type: string
+        default: ''
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref to build (default: the commit the caller runs on)'
+        type: string
+        default: ''
+    secrets:
+      CLOUDSMITH_CENTRAL_PASSWORD:
+        required: true
+
+jobs:
+  build-war:
+    runs-on: ubuntu-22.04
+    env:
+      MAVEN_ARGS: -ntp
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - name: Configure Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: 'jruby-10.0.8.0'
+          bundler-cache: false
+      - name: Cache Maven repository
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('**/pom.xml', '**/.mvn/extensions.xml', '**/.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-${{ runner.os }}-
+      - name: Configure Cloudsmith credentials
+        uses: s4u/maven-settings-action@v4.1.0
+        with:
+          # Build only: "cloudsmith" (deploy-only server id) isn't needed. This project has no Kill Bill
+          # dependencies, so "killbill-maven-repository" isn't needed either.
+          githubServer: false
+          servers: |
+            [
+              {"id": "central", "username": "token", "password": "${{ secrets.CLOUDSMITH_CENTRAL_PASSWORD }}", "repositoryOrigins": ["https://dl.cloudsmith.io"]}
+            ]
+          repositories: |
+            [
+              {
+                "id": "central",
+                "name": "Proxied Maven Central OSS repository at Cloudsmith",
+                "url": "https://dl.cloudsmith.io/basic/killbill/oss/maven/",
+                "releases": { "enabled": "true", "updatePolicy": "always" },
+                "snapshots": { "enabled": "true", "updatePolicy": "always" }
+              }
+            ]
+          pluginRepositories: |
+            [
+              {
+                "id": "central",
+                "name": "Proxied Maven Central OSS repository at Cloudsmith",
+                "url": "https://dl.cloudsmith.io/basic/killbill/oss/maven/",
+                "releases": { "enabled": "true", "updatePolicy": "always" },
+                "snapshots": { "enabled": "true", "updatePolicy": "always" }
+              }
+            ]
+      - name: Set up Maven
+        # Pinned version needed. Otherwise, we will get surprised because GitHub Actions
+        # updates the runner's pre-installed Maven version periodically.
+        # distributionSha256Sum is the SHA-256 of apache-maven-3.10.0-bin.zip (the wrapper's default download).
+        run: mvn --errors --batch-mode --show-version wrapper:wrapper "-Dmaven=3.10.0" "-DdistributionSha256Sum=1f6d9909266510f039f59aa0e13dcd2c66da85f043e56276e41f2918f8bddaff"
+      - name: Build war
+        run: |
+          ./mvnw package
+      - name: Upload war
+        uses: actions/upload-artifact@v7
+        with:
+          name: kaui-war
+          path: killbill-admin-ui-standalone.war
+          if-no-files-found: error
+          retention-days: 3
+
+  boot-on-windows:
+    needs: build-war
+    permissions:
+      contents: read
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      TOMCAT_VERSION: 11.0.30
+    steps:
+      - name: Download war
+        uses: actions/download-artifact@v8
+        with:
+          name: kaui-war
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - name: Install Tomcat
+        shell: pwsh
+        run: |
+          $url = "https://archive.apache.org/dist/tomcat/tomcat-11/v$env:TOMCAT_VERSION/bin/apache-tomcat-$env:TOMCAT_VERSION.zip"
+          Invoke-WebRequest $url -OutFile tomcat.zip
+          Invoke-WebRequest "$url.sha512" -OutFile tomcat.zip.sha512
+          $expected = (Get-Content tomcat.zip.sha512 -Raw).Split(' ')[0].Trim()
+          $actual = (Get-FileHash tomcat.zip -Algorithm SHA512).Hash
+          if ($actual -ne $expected) { throw "Tomcat checksum mismatch: $actual" }
+          Expand-Archive tomcat.zip -DestinationPath .
+          $tc = "$PWD\apache-tomcat-$env:TOMCAT_VERSION"
+          Remove-Item -Recurse -Force "$tc\webapps\*"
+          Copy-Item killbill-admin-ui-standalone.war "$tc\webapps\ROOT.war"
+          "CATALINA_HOME=$tc" >> $env:GITHUB_ENV
+      - name: Boot Kaui and check it answers
+        shell: pwsh
+        run: |
+          $env:SECRET_KEY_BASE = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(64))
+          $env:CATALINA_OPTS = '-Xmx1g'
+          Start-Process -FilePath "$env:CATALINA_HOME\bin\catalina.bat" -ArgumentList 'run' -NoNewWindow `
+            -RedirectStandardOutput tomcat.out -RedirectStandardError tomcat.err
+          $logs = { (Get-Content tomcat.out, tomcat.err -Raw -ErrorAction SilentlyContinue) -join "`n" }
+          $deadline = (Get-Date).AddMinutes(10)
+          while (-not ((& $logs) -match 'Server startup in')) {
+            if ((Get-Date) -gt $deadline) { & $logs; throw 'Tomcat did not finish starting within 10 minutes' }
+            Start-Sleep -Seconds 5
+          }
+          $all = & $logs
+          if ($all -match 'An exception happened during JRuby-Rack startup') {
+            $all
+            throw 'Kaui failed to boot (JRuby-Rack startup exception, see above)'
+          }
+          # The Rails app is up when / redirects to the sign-in page (no database is needed for that)
+          $result = curl.exe -s -o NUL -w '%{http_code} %{redirect_url}' --max-time 120 http://localhost:8080/
+          Write-Output "GET / -> $result"
+          if ($result -notmatch '^302 .*/users/sign_in$') {
+            $all
+            throw "Unexpected answer from Kaui: $result"
+          }
+          Write-Output 'Kaui booted on Windows'
+      - name: Tomcat logs
+        if: always()
+        shell: pwsh
+        run: Get-Content tomcat.out, tomcat.err -ErrorAction SilentlyContinue | Select-Object -Last 200

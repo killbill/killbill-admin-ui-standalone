@@ -8,7 +8,17 @@ env:
   MAVEN_ARGS: -ntp
 
 jobs:
+  windows-smoke-test:
+    # Gems are resolved when the war is built (no Gemfile.lock), so a release with no code change can
+    # still ship new dependencies: don't publish a war that doesn't boot on Windows (#147).
+    uses: ./.github/workflows/windows-smoke-test.yml
+    permissions:
+      contents: read
+    secrets:
+      CLOUDSMITH_CENTRAL_PASSWORD: ${{ secrets.CLOUDSMITH_CENTRAL_PASSWORD }}
+
   snapshot_release:
+    needs: windows-smoke-test
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     permissions:
